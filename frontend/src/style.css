@@ -1,0 +1,859 @@
+/* "Graphite + teal": neutral greys, white panels and sheets, near-black ink, a teal accent, and
+   sans-serif throughout. IBM Plex Sans or Inter is used where installed; the policy allows no font
+   from elsewhere, so none is fetched. */
+
+:root {
+  --ground: #f2f3f4;
+  --surface: #ffffff;
+  --sheet: #ffffff;
+  --ink: #16181b;
+  /* --ink as RGB, for shadows and backdrops at an opacity. */
+  --shade: 22 24 27;
+  --ink-soft: #3a3f45;
+  --ink-muted: #5d636b;
+  --line: #dcdfe3;
+  --line-soft: #eceef0;
+  --field: #b9bec5;
+  --accent: #0f766e;
+  --accent-ink: #ffffff;
+  --accent-soft: #e6f4f2;
+  --danger: #b42828;
+  --done: #237a46;
+  --done-soft: #e8f5ed;
+  --undo: #a35f00;
+  --warn-soft: #fcf3e1;
+  --warn-ink: #7a4a00;
+  --danger-soft: #fbeceb;
+  --note: #f0f1f3;
+  --sans: 'IBM Plex Sans', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --heading: var(--sans);
+
+  color-scheme: light;
+  font-family: var(--sans);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Number fields without the up and down arrows: amounts and hours are typed, not stepped. */
+input[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2 {
+  font-family: var(--heading);
+  font-weight: 600;
+  margin: 0;
+}
+
+h1 {
+  font-size: 26px;
+  margin-bottom: 16px;
+}
+
+h2 {
+  font-size: 19px;
+}
+
+a {
+  color: var(--accent);
+}
+
+.brand {
+  font-family: var(--heading);
+  font-weight: 600;
+  font-size: 20px;
+}
+
+.muted {
+  color: var(--ink-muted);
+}
+
+.small-text {
+  font-size: 13px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* Buttons and fields. */
+
+button,
+.button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--field);
+  border-radius: 4px;
+  padding: 9px 14px;
+  min-height: 40px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary,
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+button.small {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 14px;
+}
+
+button.icon {
+  min-width: 40px;
+  padding: 0;
+}
+
+button.icon.spinning svg {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.icon.spinning svg {
+    animation: none;
+  }
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  color: var(--accent);
+}
+
+button.link.attachment {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+button.danger,
+button.link.danger {
+  color: var(--danger);
+}
+
+button.primary.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--accent-ink);
+}
+
+input,
+select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--field);
+  border-radius: 4px;
+  padding: 9px 10px;
+  min-height: 40px;
+  min-width: 0;
+}
+
+/* A date typed as YYYY-MM-DD, with the browser's calendar behind its button. */
+.date {
+  position: relative;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.date input:first-child {
+  width: 8.5em;
+}
+
+/* Kept in the layout, under the button, so the calendar opens there. */
+.date input[type='date'] {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field label {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.button-row.tight {
+  gap: 4px;
+}
+
+.button-row .push {
+  margin-left: auto;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+/* A row of buttons straight after a field keeps clear of it. */
+.field + .toolbar {
+  margin-top: 16px;
+}
+
+.toolbar.end {
+  justify-content: flex-end;
+  margin: 12px 0 0;
+}
+
+/* The frame: a thin top bar, the page below it. */
+
+.top {
+  border-bottom: 1px solid var(--line);
+}
+
+.top-inner {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 8px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  flex: 1 1 auto;
+}
+
+.top nav a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+}
+
+.top nav a.active {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+
+.who {
+  color: var(--ink-soft);
+}
+
+.page {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+/* The sign-in: one card in the middle of the window. */
+.sign-in {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  box-sizing: border-box;
+}
+
+.sign-in-card {
+  width: 100%;
+  max-width: 400px;
+  box-sizing: border-box;
+  padding: 40px 32px 20px;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgb(var(--shade) / 8%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.sign-in .brand {
+  font-size: 40px;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.sign-in-card p {
+  margin: 0;
+}
+
+.sign-in-card .button {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.sign-in-error {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  text-align: left;
+}
+
+.sign-in-card footer {
+  width: 100%;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Tables on sheets. */
+
+.sheet {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 20px;
+  margin-bottom: 20px;
+}
+
+.sheet.narrow {
+  max-width: 720px;
+}
+
+/* A read-only block of register facts, pulled from Fortnox. */
+
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.sheet .sheet-head h2 {
+  margin: 0 auto 0 0;
+}
+
+/* A row of buttons, one pressed, each with how many it shows. */
+.filter-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.filter-buttons button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--sheet);
+}
+
+.filter-buttons .count {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+/* A state as a small coloured label. */
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-soft);
+  padding: 8px;
+  border-bottom: 1px solid var(--ink);
+  white-space: nowrap;
+}
+
+td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The line items shown under a supplier invoice when its supplier is clicked. */
+.subtable {
+  margin: 6px 0 2px;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.subtable td {
+  padding: 3px 8px 3px 0;
+  border-bottom: none;
+}
+
+/* A row that opens its invoice when clicked. */
+
+label.stack,
+div.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+label.stack > span,
+div.stack > span {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+/* splitta's own. */
+
+/* The voucher rows: many, so tight. */
+table.rows th,
+table.rows td {
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+table.rows td {
+  border-bottom: 0;
+}
+
+table.rows input[type='checkbox'] {
+  margin: 0;
+  vertical-align: middle;
+}
+
+/* A voucher above its rows in the row list. */
+table.rows tr.voucher td {
+  font-weight: 600;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+}
+
+input.share {
+  width: 7em;
+  text-align: right;
+}
+
+input.account {
+  width: 6em;
+}
+
+/* Cost centres to tick, in a list that opens under the field. */
+.picker {
+  position: relative;
+}
+
+.picker summary {
+  list-style: none;
+  cursor: pointer;
+  border: 1px solid var(--field);
+  border-radius: 4px;
+  padding: 9px 10px;
+  min-height: 40px;
+  min-width: 12em;
+  max-width: 24em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker summary::after {
+  content: ' ▾';
+  color: var(--ink-muted);
+}
+
+.picker-list {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgb(var(--shade) / 12%);
+  padding: 6px 0;
+}
+
+.picker-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.picker-list input {
+  min-height: 0;
+}
+
+.tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.notice {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin: 0 0 16px;
+}
+
+.ok-notice {
+  background: var(--done-soft);
+  color: var(--done);
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin: 0 0 16px;
+}
+
+/* The app's own confirm(), in its look and language. */
+dialog.confirm {
+  width: min(460px, calc(100vw - 32px));
+  padding: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgb(var(--shade) / 20%);
+}
+
+dialog.confirm::backdrop {
+  background: rgb(var(--shade) / 50%);
+}
+
+dialog.confirm h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+dialog.confirm p {
+  margin: 0 0 16px;
+  color: var(--ink-soft);
+}
+
+dialog.confirm table {
+  width: 100%;
+}
+
+dialog.confirm .button-row {
+  margin-top: 16px;
+}
+
+/* A section's heading with what it is for beside it. */
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.section-head h2 {
+  margin: 0;
+}
+
+.section-head .push {
+  margin-left: auto;
+}
+
+/* Where a draft or invoicing is. */
+.chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chip.warn {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+table.clickable tbody tr,
+table.rows tr.editable {
+  cursor: pointer;
+}
+
+table.clickable tbody tr:hover td,
+table.rows tr.editable:hover td {
+  background: var(--accent-soft);
+}
+
+table.rows tr.editing td {
+  background: var(--accent-soft);
+}
+
+table.rows tr.editing input {
+  min-height: 32px;
+  padding: 4px 8px;
+  width: 100%;
+}
+
+table.rows tr.editing input.account {
+  width: 6em;
+}
+
+table.rows tr.editing input.amount {
+  width: 9em;
+  text-align: right;
+}
+
+/* The editing row's buttons, together on a line of their own under it, at its end. */
+table.rows tr.editing.actions .button-row {
+  justify-content: flex-end;
+}
+
+table.rows tr.editing.actions td {
+  padding-top: 0;
+  padding-bottom: 8px;
+}
+
+table.rows tfoot td {
+  border-top: 1px solid var(--line-soft);
+}
+
+table.rows tfoot tr.gross td {
+  font-weight: 600;
+}
+
+/* A draft, over the list. */
+dialog.draft {
+  width: min(900px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgb(var(--shade) / 20%);
+}
+
+dialog.draft.wide {
+  width: min(1280px, calc(100vw - 32px));
+}
+
+dialog.draft[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+dialog.draft::backdrop {
+  background: rgb(var(--shade) / 50%);
+}
+
+dialog.draft p {
+  margin: 0;
+}
+
+.dialog-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.dialog-bar h2 {
+  margin: 0;
+}
+
+.dialog-bar .push {
+  margin-left: auto;
+}
+
+/* The run's rows with each company's part side by side. */
+table.split td.part,
+table.split th.part {
+  background: var(--accent-soft);
+}
+
+table.split td.changed {
+  background: var(--warn-soft);
+  color: var(--warn-ink);
+}
+
+table.split tr.editing input.amount {
+  width: 8em;
+  text-align: right;
+}
+
+/* Up to six companies side by side: a share is short. */
+table.split tr.editing td.part input.ratio {
+  width: 5em;
+  text-align: right;
+}
+
+/* An invoice's state in Fortnox, as a chip: unbooked grey, booked the accent, paid green,
+   cancelled red. */
+.chip.state {
+  font-size: 11px;
+  padding: 0 7px;
+}
+
+.chip.state.unbooked {
+  background: var(--line-soft);
+  color: var(--ink-soft);
+}
+
+.chip.state.paid {
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.chip.state.cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Label and value, a pair per row. */
+table.facts th {
+  text-align: left;
+  font-weight: normal;
+  color: var(--ink-muted);
+  padding-right: 16px;
+}
+
+/* Marking voucher rows handled, as in nota. */
+.chip.done {
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+table.rows td.actions {
+  text-align: right;
+  white-space: nowrap;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+table.rows button.small.icon {
+  min-width: 28px;
+  min-height: 24px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+}
+
+table.rows button.mark-done {
+  color: var(--done);
+}
+
+table.rows button.unmark-done {
+  color: var(--undo);
+}
+
+dialog.draft h3 {
+  margin: 16px 0 6px;
+  font-size: 15px;
+}
+
+th.center,
+td.center {
+  text-align: center;
+}
+
+/* The first column of a group under a shared heading, such as a Fortnox invoice's number. */
+th.group,
+th.group-start,
+td.group-start {
+  border-left: 1px solid var(--line);
+}
+
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}

@@ -1,0 +1,940 @@
+openapi: 3.0.3
+info:
+  title: splitta
+  version: 0.1.0
+  description: |
+    Splits one Fortnox company's costs onto other companies. Source of truth for the backend
+    (Go, generated into backend/internal/api) and the frontend (TypeScript, generated into
+    frontend/src/api).
+
+    Signing in is Fortnox's OAuth flow, as the person: the browser goes to /auth/fortnox/login,
+    signs in at Fortnox, and comes back to /fnx/redirect, which starts a session. The session is
+    a cookie; everything under /api/v1 but the session itself needs it. splitta reads and writes
+    Fortnox through each company's service account, connected once through
+    /auth/fortnox/connect, never through the person's token.
+
+    Amounts are integers in öre, debit positive. Shares are integers in hundredths of a percent:
+    4000 is 40%.
+
+paths:
+  /auth/fortnox/login:
+    get:
+      operationId: fortnoxLogin
+      summary: Start signing in with Fortnox
+      description: A browser navigation, not an API call. Redirects to Fortnox.
+      tags: [auth]
+      responses:
+        '302':
+          description: To Fortnox's authorisation page.
+          headers:
+            Location:
+              required: true
+              schema: { type: string }
+
+  /auth/fortnox/connect:
+    get:
+      operationId: fortnoxConnect
+      summary: Connect a Fortnox company through its service account
+      description: |
+        A browser navigation, not an API call, by someone signed in. Redirects to Fortnox, where a
+        Fortnox administrator authorises splitta as the service account of the company they
+        choose. Connecting a company again replaces its authorisation.
+      tags: [auth]
+      responses:
+        '302':
+          description: To Fortnox's authorisation page, or back to the app if not signed in.
+          headers:
+            Location:
+              required: true
+              schema: { type: string }
+
+  /fnx/redirect:
+    get:
+      operationId: fortnoxCallback
+      summary: Where Fortnox sends the browser back
+      description: |
+        Ends signing in, or connecting a company. Always redirects to the app: to / after signing
+        in and to /companies after connecting, with ?error=<reason> if it failed. The path is the
+        redirect URI registered on the Fortnox integration.
+      tags: [auth]
+      parameters:
+        - { name: code, in: query, schema: { type: string } }
+        - { name: state, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+        - { name: error_description, in: query, schema: { type: string } }
+      responses:
+        '302':
+          description: Back to the app.
+          headers:
+            Location:
+              required: true
+              schema: { type: string }
+
+  /api/v1/session:
+    get:
+      operationId: getSession
+      summary: Who is signed in
+      tags: [session]
+      responses:
+        '200':
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    delete:
+      operationId: deleteSession
+      summary: Sign out
+      tags: [session]
+      responses:
+        '204':
+          description: Signed out. Also the answer when nobody was signed in.
+
+  /api/v1/companies:
+    get:
+      operationId: listCompanies
+      summary: The Fortnox companies connected, or once connected
+      description: The source company first, then the others by name.
+      tags: [companies]
+      responses:
+        '200':
+          description: The companies.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Company' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/companies/{id}/parties:
+    put:
+      operationId: setParties
+      summary: Set what a company is in the registers its invoices go through
+      description: |
+        The company as a customer in the source company's Fortnox, and the source company as a
+        supplier in the company's own. Empty clears one. Not for the source company itself.
+      tags: [companies]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Parties' }
+      responses:
+        '200':
+          description: The company as kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/companies/{id}/connection:
+    delete:
+      operationId: disconnectCompany
+      summary: Disconnect a company
+      description: |
+        Revokes the company's Fortnox authorisation and forgets it. The company stays, with its
+        share and its customer and supplier numbers, until it is connected again.
+      tags: [companies]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      responses:
+        '204':
+          description: Disconnected, or it already was.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/companies/{id}/suppliers:
+    get:
+      operationId: listSuppliers
+      summary: A company's active suppliers, from its Fortnox
+      tags: [companies]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      responses:
+        '200':
+          description: The suppliers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Party' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/NoSource' }
+        '502': { $ref: '#/components/responses/FortnoxFailed' }
+
+  /api/v1/customers:
+    get:
+      operationId: listCustomers
+      summary: The source company's customers, from Fortnox
+      tags: [companies]
+      responses:
+        '200':
+          description: The customers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Party' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/NoSource' }
+        '502': { $ref: '#/components/responses/FortnoxFailed' }
+
+  /api/v1/cost-centers:
+    get:
+      operationId: listCostCenters
+      summary: The source company's active cost centres, from Fortnox
+      tags: [ledger]
+      responses:
+        '200':
+          description: The cost centres, by code.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CostCenter' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/NoSource' }
+        '502': { $ref: '#/components/responses/FortnoxFailed' }
+
+  /api/v1/shares:
+    get:
+      operationId: getShares
+      summary: The shares
+      description: How much of the costs each company takes, in force until changed.
+      tags: [shares]
+      responses:
+        '200':
+          description: The shares, by company id.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shares' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      operationId: setShares
+      summary: Set the shares
+      description: |
+        Replaces the shares with these. Each company must be connected and not the source
+        company, at most once; each share more than 0; together at most 100%. The source company
+        keeps the rest. No shares splits nothing.
+      tags: [shares]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Shares' }
+      responses:
+        '200':
+          description: The shares as kept.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shares' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/handled-rows:
+    post:
+      operationId: handleRows
+      summary: Mark voucher rows handled, not to be split
+      description: |
+        The source company's rows, by id, for costs dealt with some other way. A handled row is not
+        divided, and cannot be put in a draft until it is opened again. A row marked already stays
+        as it was.
+      tags: [plan]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RowIds' }
+      responses:
+        '204': { description: Marked. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: reopenRows
+      summary: Open handled voucher rows again
+      description: Takes the handled mark off the source company's rows, so they can be split again.
+      tags: [plan]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RowIds' }
+      responses:
+        '204': { description: Opened. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/plan:
+    get:
+      operationId: getPlan
+      summary: The costs between two dates, divided by the shares
+      description: |
+        The source company's voucher rows from one date to another on the cost centres and accounts,
+        read from Fortnox, summed per account and divided by the shares. The dates must be in one
+        financial year. Nothing is written.
+        Rows held by a draft or invoicing are listed but not divided.
+        Fortnox's voucher list has no rows, so every voucher between the dates is read on its own:
+        this can take a minute. The rows are kept for ten minutes, so asking again after changing
+        the shares is quick.
+      tags: [ledger]
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: The first date, included.
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          required: true
+          description: The last date, included.
+          schema: { type: string, format: date }
+        - name: costCenter
+          in: query
+          description: The cost centres, repeated for more than one. None means every row, with a cost centre or without.
+          schema:
+            type: array
+            items: { type: string, minLength: 1 }
+        - name: accountFrom
+          in: query
+          description: The lowest account, included; 4000 if not given.
+          schema: { type: integer, format: int32, minimum: 1000, maximum: 9999 }
+        - name: accountTo
+          in: query
+          description: The highest account, included; 7999 if not given.
+          schema: { type: integer, format: int32, minimum: 1000, maximum: 9999 }
+      responses:
+        '200':
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/NoSource' }
+        '502': { $ref: '#/components/responses/FortnoxFailed' }
+
+  /api/v1/invoices:
+    get:
+      operationId: listInvoices
+      summary: Every draft and invoicing, the latest first
+      tags: [invoices]
+      responses:
+        '200':
+          description: The invoicings.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createInvoices
+      summary: Make a draft per company of the chosen voucher rows, divided by the shares
+      description: |
+        Divides the chosen rows as GET /api/v1/plan does, and makes a draft in splitta for each
+        company with a part above zero: a row per voucher and account. Every draft of the run has
+        every row, under the same ids, with the company's part, 0 if it has none; a row at 0 is
+        left off the invoices. Nothing goes to Fortnox
+        until a draft is uploaded. The rows are held by the drafts: they are not divided again
+        until the drafts are deleted.
+
+        Refused if a chosen row is not between the dates on the accounts and cost centres, or is
+        held already: read the rows again.
+      tags: [invoices]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoiceRequest' }
+      responses:
+        '201':
+          description: The drafts made, one per company.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/FortnoxFailed' }
+
+  /api/v1/invoices/{id}:
+    get:
+      operationId: getInvoice
+      summary: A draft or invoicing
+      tags: [invoices]
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      responses:
+        '200':
+          description: The invoicing.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deleteInvoice
+      summary: Delete a draft, or forget an invoicing
+      description: |
+        Its voucher rows are freed, to be divided again. Nothing in Fortnox is touched: for an
+        uploaded one, cancel the invoices there first.
+      tags: [invoices]
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      responses:
+        '204':
+          description: Deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/invoices/{id}/rows:
+    post:
+      operationId: addInvoiceRow
+      summary: Add a row to a draft
+      tags: [invoices]
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoiceLineChange' }
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/invoices/{id}/rows/{rowId}:
+    put:
+      operationId: updateInvoiceRow
+      summary: Change a draft's row
+      tags: [invoices]
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+        - $ref: '#/components/parameters/RowId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InvoiceLineChange' }
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteInvoiceRow
+      summary: Delete a draft's row
+      description: The voucher rows behind it stay held by the draft.
+      tags: [invoices]
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+        - $ref: '#/components/parameters/RowId'
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/v1/invoices/fortnox:
+    post:
+      operationId: refreshInvoices
+      summary: Fetch the uploaded invoices' states and vouchers from Fortnox
+      description: |
+        For each uploaded invoicing whose invoices are not both paid or cancelled, reads the
+        customer invoice in the source company and the supplier invoice in the company, and keeps
+        their states, vouchers and OCR. Returns every draft and invoicing, as GET /api/v1/invoices.
+      tags: [invoices]
+      responses:
+        '200':
+          description: The invoicings, and what could not be fetched.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvoicesFromFortnox' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/invoices/{id}/upload:
+    post:
+      operationId: uploadInvoice
+      summary: Upload a draft to Fortnox
+      description: |
+        A customer invoice in the source company to the company's customer number, a row per draft
+        row crediting its account, at 25 % VAT; a supplier invoice in the company from its supplier
+        number with the customer invoice's number, OCR, dates and totals, debiting the same
+        accounts; and the customer invoice's PDF attached to the supplier invoice. Nothing is
+        booked or sent. The draft can no longer be changed.
+
+        A failed upload goes on from the step that failed when uploaded again. An uncertain one has
+        to be checked in Fortnox.
+      tags: [invoices]
+      parameters:
+        - $ref: '#/components/parameters/InvoiceId'
+      responses:
+        '200':
+          description: The invoicing, as far as it got.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Invoice' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+components:
+  parameters:
+    CompanyId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+
+    InvoiceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+
+    RowId:
+      name: rowId
+      in: path
+      required: true
+      schema: { type: integer, format: int64 }
+
+  responses:
+    BadRequest:
+      description: The request is not valid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    NotFound:
+      description: No such company or invoicing.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    Unauthorized:
+      description: Not signed in, or the session has ended.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    NoSource:
+      description: The source company is not connected, or its authorisation no longer works.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    Conflict:
+      description: |
+        Not possible as things are: the source company is not connected, a chosen row is held
+        already or no longer there, the invoicing is not a draft or not in a state to upload,
+        or another invoicing is running.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+    FortnoxFailed:
+      description: Fortnox refused or failed the request. The message says what Fortnox said.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    InvoiceRequest:
+      type: object
+      description: What to split, as for GET /api/v1/plan, and the rows chosen.
+      required: [from, to, costCenters, accountFrom, accountTo, rows]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        costCenters:
+          type: array
+          description: None means every row.
+          items: { type: string, minLength: 1 }
+        accountFrom: { type: integer, format: int32, minimum: 1000, maximum: 9999 }
+        accountTo: { type: integer, format: int32, minimum: 1000, maximum: 9999 }
+        rows:
+          type: array
+          description: The ids of the voucher rows to divide.
+          minItems: 1
+          items: { type: string, minLength: 1 }
+
+    Invoice:
+      type: object
+      description: The invoicing of one company's part of a split, a draft until uploaded.
+      required: [id, companyId, companyName, createdAt, createdBy, from, to, costCenters, accountFrom, accountTo,
+        share, lines, net, vouchers, customerInvoice, total, vat, supplierInvoice, attached, status, error, ocr,
+        customerVoucher, supplierVoucher]
+      properties:
+        id: { type: integer, format: int64 }
+        companyId: { type: integer, format: int64 }
+        companyName: { type: string }
+        createdAt: { type: string, format: date-time }
+        createdBy: { type: string }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        costCenters:
+          type: array
+          items: { type: string }
+        accountFrom: { type: integer, format: int32 }
+        accountTo: { type: integer, format: int32 }
+        share:
+          type: integer
+          format: int64
+          description: The company's share when the draft was made, in hundredths of a percent.
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/InvoiceLine' }
+        net:
+          type: integer
+          format: int64
+          description: The sum of the lines, in öre, without VAT.
+        vouchers:
+          type: array
+          items: { $ref: '#/components/schemas/InvoiceVoucher' }
+          description: The vouchers it was made from, in order; empty for one made before they were kept.
+        customerInvoice:
+          type: string
+          description: The customer invoice's number in the source company; empty until made.
+        total:
+          type: integer
+          format: int64
+          description: The customer invoice's total with VAT, in öre, as Fortnox made it; until then net and VAT.
+        vat:
+          type: integer
+          format: int64
+          description: The customer invoice's VAT, in öre, as Fortnox made it; until then 25 % of net.
+        supplierInvoice:
+          type: string
+          description: The supplier invoice's given number in the company; empty until made.
+        attached:
+          type: boolean
+          description: Whether the customer invoice's PDF is attached to the supplier invoice.
+        ocr:
+          type: string
+          description: The customer invoice's OCR number, also on the supplier invoice; empty until made.
+        customerState:
+          $ref: '#/components/schemas/FortnoxState'
+        customerVoucher:
+          type: string
+          description: The customer invoice's voucher, as series and number ("B 12"); empty until booked and fetched.
+        supplierState:
+          $ref: '#/components/schemas/FortnoxState'
+        supplierVoucher:
+          type: string
+          description: The supplier invoice's voucher, as series and number; empty until booked and fetched.
+        checkedAt:
+          type: string
+          format: date-time
+          description: When the states and vouchers were last fetched from Fortnox; absent if never.
+        status:
+          type: string
+          enum: [draft, pending, done, failed, uncertain]
+          description: |
+            draft is in splitta only, and its rows can be changed. pending is being uploaded, or
+            was stopped midway by a restart: look in Fortnox as for uncertain. done is uploaded.
+            failed stopped at a step Fortnox refused, and can be uploaded again. uncertain stopped
+            at a step that may have been done in Fortnox all the same: look there before deleting
+            it.
+        error:
+          type: string
+          description: Why it stopped; empty if it did not.
+
+    RowIds:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items: { type: string }
+          description: Voucher row ids, as in VoucherRow.
+
+    FortnoxState:
+      type: string
+      enum: [unbooked, booked, paid, cancelled]
+      description: |
+        How an invoice stands in Fortnox, as last known: made but not booked, booked, booked and
+        paid in full, or cancelled. Absent until it is made.
+
+    InvoicesFromFortnox:
+      type: object
+      required: [invoices, errors]
+      properties:
+        invoices:
+          type: array
+          items: { $ref: '#/components/schemas/Invoice' }
+        errors:
+          type: array
+          items: { type: string }
+          description: What could not be fetched, a line per invoicing; the others were.
+
+    InvoiceVoucher:
+      type: object
+      description: A voucher the invoicing was made from, and the company's part of it.
+      required: [series, number, date, description, amount, part]
+      properties:
+        series: { type: string }
+        number: { type: integer, format: int32 }
+        date:
+          type: string
+          description: As YYYY-MM-DD.
+        description: { type: string }
+        amount:
+          type: integer
+          format: int64
+          description: The sum of the voucher's rows that were split, in öre.
+        part:
+          type: integer
+          format: int64
+          description: The company's part of it, in öre, as the rows now are.
+        original:
+          type: integer
+          format: int64
+          description: The company's part of it, in öre, as divided when the draft was made; absent if not kept.
+
+    InvoiceLine:
+      type: object
+      required: [id, account, text, amount, base]
+      properties:
+        id: { type: integer, format: int64 }
+        account: { type: integer, format: int32 }
+        text:
+          type: string
+          description: The row's text on the invoices; the account's number if empty.
+        amount:
+          type: integer
+          format: int64
+          description: In öre.
+        base:
+          type: integer
+          format: int64
+          description: The voucher's sum on the account that the amount is the company's share of, in öre; 0 for a row added by hand.
+
+    InvoiceLineChange:
+      type: object
+      required: [account, text, amount]
+      properties:
+        account: { type: integer, format: int32, minimum: 1000, maximum: 9999 }
+        text:
+          type: string
+          maxLength: 50
+        amount:
+          type: integer
+          format: int64
+          description: In öre; 0 leaves the row off this company's invoices.
+        base:
+          type: integer
+          format: int64
+          description: |
+            The sum the amount is a share of, in öre, for a row added by hand. Left out, an added row
+            has none and a changed row keeps its own.
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+
+    Session:
+      type: object
+      required: [user, email, sourceOrgNumber, sourceDatabaseNumber, signedInAt]
+      properties:
+        user: { type: string }
+        email: { type: string }
+        sourceOrgNumber:
+          type: string
+          description: The organisation number of the company whose costs are split.
+        sourceDatabaseNumber:
+          type: integer
+          description: |
+            The Fortnox database signed in to. Fortnox can have more than one company with the
+            source's organisation number, a test company and the real one; the one signed in to
+            is the source.
+        signedInAt: { type: string, format: date-time }
+
+    Company:
+      type: object
+      required: [id, name, orgNumber, databaseNumber, source, connected, connectedAt, connectedBy, customerNumber, supplierNumber]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        orgNumber: { type: string }
+        databaseNumber: { type: integer }
+        source:
+          type: boolean
+          description: Whether this is the company whose costs are split, the one signed in to.
+        connected:
+          type: boolean
+          description: Whether it is connected under the source signed in to, and splitta holds a Fortnox authorisation for it.
+        connectedAt: { type: string, format: date-time }
+        connectedBy:
+          type: string
+          description: The email of whoever connected it last.
+        customerNumber:
+          type: string
+          description: The company as a customer in the source company's Fortnox; empty if not set.
+        supplierNumber:
+          type: string
+          description: The source company as a supplier in this company's Fortnox; empty if not set.
+
+    Parties:
+      type: object
+      required: [customerNumber, supplierNumber]
+      properties:
+        customerNumber: { type: string }
+        supplierNumber: { type: string }
+
+    Party:
+      type: object
+      required: [number, name, orgNumber]
+      properties:
+        number: { type: string }
+        name: { type: string }
+        orgNumber:
+          type: string
+          description: Empty if the register has none.
+
+    CostCenter:
+      type: object
+      required: [code, description]
+      properties:
+        code: { type: string }
+        description: { type: string }
+
+    Share:
+      type: object
+      required: [companyId, share]
+      properties:
+        companyId: { type: integer, format: int64 }
+        share:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000
+          description: In hundredths of a percent.
+
+    Shares:
+      type: object
+      required: [shares]
+      properties:
+        shares:
+          type: array
+          items: { $ref: '#/components/schemas/Share' }
+
+    VoucherRow:
+      type: object
+      required: [id, series, number, date, voucherDescription, account, costCenter, description, amount, included, invoiced,
+        handled]
+      properties:
+        id:
+          type: string
+          description: The row's id in splitta, to leave it out by.
+        series: { type: string }
+        number: { type: integer, format: int32 }
+        date: { type: string, format: date }
+        voucherDescription: { type: string }
+        account: { type: integer, format: int32 }
+        costCenter:
+          type: string
+          description: Empty if the row has none.
+        description:
+          type: string
+          description: The row's transaction information, if any.
+        amount:
+          type: integer
+          format: int64
+          description: In öre, debit positive.
+        included:
+          type: boolean
+          description: Whether the row is divided; not if it is held already.
+        invoiced:
+          type: boolean
+          description: Whether a draft or invoicing in splitta holds the row already.
+        handled:
+          type: boolean
+          description: Whether the row is marked handled, not to be split.
+
+    PlanCompany:
+      type: object
+      required: [companyId, name, share]
+      properties:
+        companyId: { type: integer, format: int64 }
+        name: { type: string }
+        share: { type: integer, format: int64 }
+
+    PlanLine:
+      type: object
+      required: [account, total, parts, kept]
+      properties:
+        account: { type: integer, format: int32 }
+        total: { type: integer, format: int64 }
+        parts:
+          type: array
+          description: Each company's part, in the order of the plan's companies.
+          items: { type: integer, format: int64 }
+        kept:
+          type: integer
+          format: int64
+          description: What the source company keeps, its own share and the rounding.
+
+    Plan:
+      type: object
+      required: [from, to, costCenters, accountFrom, accountTo, companies, keptShare, rows, lines, total, vat]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        costCenters:
+          type: array
+          description: The cost centres asked for; empty for every row.
+          items: { type: string }
+        accountFrom: { type: integer, format: int32 }
+        accountTo: { type: integer, format: int32 }
+        companies:
+          type: array
+          description: The companies the costs are split onto, by name; empty if there are no shares.
+          items: { $ref: '#/components/schemas/PlanCompany' }
+        keptShare:
+          type: integer
+          format: int64
+          description: The source company's own share.
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/VoucherRow' }
+        lines:
+          type: array
+          description: One per account, by account.
+          items: { $ref: '#/components/schemas/PlanLine' }
+        total:
+          $ref: '#/components/schemas/PlanLine'
+        vat:
+          type: array
+          description: |
+            The 25% VAT on each company's part, in the order of the companies. Fortnox works out an
+            invoice's own VAT and may round it differently.
+          items: { type: integer, format: int64 }

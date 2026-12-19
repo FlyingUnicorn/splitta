@@ -1,0 +1,440 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+
+// The frontend's two languages, Swedish by default. API error messages are English and shown as
+// they are.
+export type Lang = 'sv' | 'en'
+
+const sv = {
+  'nav.split': 'Fördelning',
+  'drafts.title': 'Utkast',
+  'drafts.back': '← Fakturor',
+  'drafts.gone': 'Utkasten i den här körningen finns inte längre: de är uppladdade eller borttagna.',
+  'drafts.runIntro': 'En rad per verifikation och konto, med varje bolags andel av beloppet och vad det fördelande bolaget behåller. Ändra andelarna innan fakturorna skapas; inget finns i Fortnox förrän dess.',
+  'drafts.uploadedAlready': '{count} av bolagen i körningen är redan uppladdade.',
+  'drafts.kept': 'Behålls',
+  'drafts.editHint': 'Klicka på en rad för att ändra texten, kontot eller bolagens andelar i procent. Håll muspekaren över en andel för att se beloppet.',
+  'drafts.create': 'Skapa fakturor',
+  'drafts.creating': 'Skapar fakturor…',
+  'drafts.createConfirm': 'Skapa fakturorna?',
+  'drafts.createConfirmMessage': 'En kundfaktura skapas i det fördelande bolaget och en leverantörsfaktura hos varje mottagare, med kundfakturans PDF bifogad. Fakturorna bokförs inte och skickas inte, och utkasten kan inte längre ändras här.',
+  'drafts.deleteAll': 'Ta bort alla utkast',
+  'drafts.deleteAllConfirm': 'Ta bort alla utkast för {period}?',
+  'confirm.cancel': 'Avbryt',
+  'nav.companies': 'Bolag',
+  'nav.invoices': 'Fakturor',
+  'nav.menu': 'Huvudmeny',
+  'lang.switch': 'English',
+  'session.signOut': 'Logga ut',
+  'session.signIn': 'Logga in med Fortnox',
+  'session.loading': 'Laddar…',
+  'session.intro': 'Fördelar ett bolags kostnader på andra bolag, i Fortnox.',
+  'signIn.sign_in_expired': 'Inloggningen gick ut eller användes redan. Försök igen.',
+  'signIn.invalid_state': 'Inloggningen kunde inte verifieras. Försök igen.',
+  'signIn.access_denied': 'Fortnox nekade åtkomst.',
+  'signIn.exchange_failed': 'Fortnox godtog inte inloggningen. Kontrollera klient-id och hemlighet.',
+  'signIn.company_unavailable': 'Fortnox ville inte säga vilket bolag det gällde. Kontrollera behörigheterna.',
+  'signIn.person_unavailable': 'Fortnox ville inte säga vem du är. Kontrollera behörigheterna.',
+  'signIn.person_not_allowed': 'Du har inte tillgång till splitta. Be den som sköter splitta att lägga till e-postadressen på din Fortnox-användare.',
+  'signIn.company_not_source': 'Logga in i det bolag vars kostnader fördelas.',
+  'signIn.session_failed': 'Inloggningen kunde inte sparas. Försök igen.',
+  'signIn.no_code': 'Fortnox skickade ingen behörighetskod.',
+  'signIn.failed': 'Inloggningen misslyckades: {reason}',
+
+  'connect.store_failed': 'Bolaget kunde inte sparas. Försök igen.',
+  'connect.failed': 'Anslutningen misslyckades: {reason}',
+
+  'error.load': 'Kunde inte läsa: {message}',
+
+  'split.title': 'Fördelning',
+  'split.from': 'Från datum',
+  'split.to': 'Till datum',
+  'split.costCenter': 'Kostnadsställe',
+  'split.costCenters': 'Kostnadsställen',
+  'split.allCostCenters': 'Alla',
+  'split.accountFrom': 'Från konto',
+  'split.accountTo': 'Till konto',
+  'split.fetch': 'Hämta',
+  'date.placeholder': 'ÅÅÅÅ-MM-DD',
+  'date.pick': 'Välj i kalendern',
+  'split.fetching': 'Hämtar verifikationer från Fortnox… Det kan ta en minut.',
+  'split.editShares': 'Ange andelar',
+  'split.noRows': 'Inga verifikationsrader från {from} till {to}.',
+  'split.account': 'Konto',
+  'split.net': 'Netto',
+  'split.vat': 'Moms 25 %',
+  'split.gross': 'Att fakturera',
+
+  'invoices.title': 'Fakturor',
+  'invoices.company': 'Bolag',
+  'invoices.net': 'Exkl. moms',
+  'invoices.total': 'Totalt',
+  'invoices.status': 'Status',
+  'invoices.yes': 'Ja',
+  'invoices.no': 'Nej',
+  'invoices.forget': 'Glöm',
+  'invoices.forgetConfirm': 'Glömma fakturorna till {name} för {period}?',
+  'invoices.forgetConfirmMessage': 'Inget ändras i Fortnox: makulera fakturorna där först. Samma kostnader kan sedan faktureras igen.',
+  'invoices.forgetRunConfirm': 'Glömma fördelningen för {period}?',
+  'invoices.forgetRunConfirmMessage': 'Utkasten och fakturorna till {names} tas bort här. Inget ändras i Fortnox: makulera uppladdade fakturor där först. Samma kostnader kan sedan faktureras igen.',
+  'split.intro': 'Verifikationsraderna mellan två datum på valda kostnadsställen och konton. Bocka i de som ska fördelas och skapa utkast: ett per bolag, fördelat efter andelarna. Inget skrivs till Fortnox förrän ett utkast laddas upp.',
+  'split.noShares': 'Inga andelar är angivna, så det finns inget att fördela.',
+  'split.draft': 'Skapa utkast',
+  'split.drafting': 'Skapar utkast…',
+  'split.invoicedRow': 'I ett utkast eller fakturerad',
+  'split.handled': 'Hanterad',
+  'split.markHandled': 'Klarmarkera',
+  'split.markHandledTitle': 'raden fördelas inte, t.ex. för att kostnaden hanteras på annat sätt',
+  'split.openAgain': 'Ta bort klarmarkering',
+  'split.openAgainConfirm': 'Ta bort klarmarkeringen?',
+  'split.openAgainConfirmMessage': 'Raderna kan då fördelas igen.',
+  'split.hideDone': 'Dölj hanterade',
+  'split.hiddenDone': '{n} hanterade verifikationer dolda.',
+  'invoices.intro': 'Utkast och fakturor, per körning. Ett utkast finns bara i splitta: öppna det för att ändra fördelningen och skapa fakturorna, en kundfaktura i det fördelande bolaget och en leverantörsfaktura hos mottagaren, med kundfakturans PDF bifogad. Inget bokförs eller skickas.',
+  'invoices.none': 'Inga utkast eller fakturor ännu.',
+  'invoices.customerInvoice': 'Kundfaktura',
+  'invoices.supplierInvoice': 'Leverantörsfaktura',
+  'invoices.ocr': 'OCR',
+  'invoices.basis': 'Underlag',
+  'invoices.period': 'Period',
+  'invoices.vouchers': 'Verifikationer',
+  'invoices.run': 'Fördelning',
+  'invoices.companies': 'Bolag',
+  'invoices.splitIntro': 'Varje verifikation fördelad på bolagen så som den fakturerades. Markerade andelar ändrades i utkasten; håll muspekaren över en för att se den ursprungliga.',
+  'invoices.changed': 'Ändrad i utkasten, var {amount}',
+  'invoices.voucherCount': '{n} verifikationer',
+  'invoices.noVouchers': 'Verifikationerna sparades inte för fakturor skapade före den här versionen.',
+  'invoices.vouchersTotal': 'Summa',
+  'invoices.part': 'Del',
+  'invoices.share': 'Andel',
+  'invoices.made': 'Skapad',
+  'invoices.rows': 'Rader',
+  'invoices.inFortnox': 'I Fortnox',
+  'invoices.voucher': 'Ver',
+  'invoices.number': 'Nr',
+  'invoices.fortnoxState': 'Läge',
+  'invoices.attached': 'PDF bifogad',
+  'invoices.fetch': 'Hämta från Fortnox',
+  'invoices.fetching': 'Hämtar…',
+  'invoices.checked': 'Senast hämtat {at}',
+  'invoices.state.unbooked': 'Ej bokförd',
+  'invoices.state.booked': 'Bokförd',
+  'invoices.state.paid': 'Betald',
+  'invoices.state.cancelled': 'Makulerad',
+  'invoices.status.draft': 'Utkast i splitta',
+  'invoices.status.pending': 'Laddas upp, eller avbröts',
+  'invoices.status.done': 'Uppladdad',
+  'invoices.status.failed': 'Uppladdningen stannade',
+  'invoices.status.uncertain': 'Osäker: kontrollera i Fortnox',
+  'draft.share': 'Andel {share} %',
+  'draft.delete': 'Ta bort utkast',
+  'draft.deleteConfirm': 'Ta bort utkastet till {name}?',
+  'draft.deleteConfirmMessage': 'Utkastet och dess rader tas bort, och verifikationsraderna kan fördelas igen. Det går inte att ångra.',
+  'draft.uploadAgain': 'Ladda upp igen',
+  'draft.working': 'Arbetar…',
+  'draft.close': 'Stäng',
+  'draft.note.draft': 'Utkast, inte i Fortnox ännu.',
+  'draft.note.pending': 'Laddas upp, eller så avbröts en uppladdning. Kontrollera i Fortnox om fakturorna skapades.',
+  'draft.note.done': 'Uppladdat: fakturorna är utkast i Fortnox, varken bokförda eller skickade. Ändringar görs i Fortnox.',
+  'draft.note.failed': 'Fortnox nekade ett steg efter att kundfakturan skapats. Ladda upp igen för att fortsätta från det steget.',
+  'draft.note.uncertain': 'Uppladdningen stannade där Fortnox kan ha skapat fakturan ändå. Kontrollera i Fortnox: finns den, makulera den där och glöm sedan uppladdningen här.',
+  'draft.base': 'Verifikationens belopp',
+  'draft.vatEstimated': 'Moms 25 % (beräknad)',
+  'draft.addRow': '+ Rad',
+  'draft.editHint': 'Klicka på en rad för att ändra eller ta bort den.',
+  'draft.save': 'Spara',
+  'draft.deleteRow': 'Ta bort rad',
+  'split.rows': 'Verifikationsrader',
+  'split.include': 'Ta med i fördelningen',
+  'split.includeAll': 'Ta med alla',
+  'split.includeVoucher': 'Ta med verifikationens rader',
+  'split.date': 'Datum',
+  'split.voucher': 'Verifikation',
+  'split.text': 'Text',
+  'split.amount': 'Belopp',
+
+  'shares.percent': 'Andel %',
+  'shares.kept': 'Det fördelande bolaget behåller',
+  'shares.save': 'Spara',
+  'shares.saving': 'Sparar…',
+  'shares.saved': 'Sparat.',
+  'shares.overHundred': 'Andelarna blir mer än 100 %.',
+  'shares.invalid': 'Ange andelar som tal mellan 0 och 100, med högst två decimaler.',
+
+  'settings.customer': 'Kund hos {source}',
+  'settings.supplier': 'Leverantör hos det mottagande bolaget',
+  'settings.customerLabel': '{company} som kund',
+  'settings.supplierLabel': 'Det fördelande bolaget som leverantör hos {company}',
+  'settings.notSet': 'Inte vald',
+  'settings.missing': '{number} (finns inte längre i Fortnox)',
+  'settings.loading': 'Hämtar…',
+  'settings.customersFailed': 'Kunderna kunde inte hämtas: {message}',
+  'companies.title': 'Bolag',
+  'companies.intro': 'Bolagen splitta läser och skriver i, via varje bolags tjänstekonto. Anslut ett bolag genom att logga in som administratör i Fortnox och välja bolaget; att ansluta igen ersätter behörigheten. För varje mottagande bolag anges hur stor del av kostnaderna det tar, vilken kund det är i det fördelande bolagets Fortnox och vilken leverantör det fördelande bolaget är i dess Fortnox. Andelarna gäller tills de ändras, och det fördelande bolaget behåller resten.',
+  'companies.connect': 'Anslut bolag',
+  'companies.name': 'Namn',
+  'companies.database': 'Databas',
+  'companies.connected': 'Anslutet',
+  'companies.source': 'fördelar',
+  'companies.none': 'Inga bolag är anslutna ännu.',
+  'companies.sourceMissing': 'Det fördelande bolaget ({org}) är inte anslutet. Anslut det först.',
+  'companies.disconnected': 'Inte anslutet',
+  'companies.disconnect': 'Koppla från',
+  'companies.disconnectConfirm': 'Koppla från {name}?',
+  'companies.disconnectConfirmMessage': 'Behörigheten i Fortnox återkallas. Andel, kund- och leverantörsnummer sparas tills bolaget ansluts igen.',
+  'companies.disconnectFailed': 'Bolaget kunde inte kopplas från: {message}',
+  'companies.reconnect': 'Anslut',
+  'companies.reconnectHint': 'Logga in i Fortnox och välj {name}.',
+}
+
+type Key = keyof typeof sv
+
+const en: Record<Key, string> = {
+  'nav.split': 'Split',
+  'drafts.title': 'Drafts',
+  'drafts.back': '← Invoices',
+  'drafts.gone': 'The drafts of this run are no longer there: they were uploaded or deleted.',
+  'drafts.runIntro': "A row per voucher and account, with each company's share of the amount and what the source company keeps. Change the shares before the invoices are created; nothing is in Fortnox until then.",
+  'drafts.uploadedAlready': '{count} of the companies in this run are uploaded already.',
+  'drafts.kept': 'Kept',
+  'drafts.editHint': "Click a row to change its text, account or the companies' shares in percent. Hover over a share to see the amount.",
+  'drafts.create': 'Create invoices',
+  'drafts.creating': 'Creating invoices…',
+  'drafts.createConfirm': 'Create the invoices?',
+  'drafts.createConfirmMessage': "A customer invoice is made in the source company and a supplier invoice in each receiving company, with the customer invoice's PDF attached. The invoices are neither booked nor sent, and the drafts can no longer be changed here.",
+  'drafts.deleteAll': 'Delete all drafts',
+  'drafts.deleteAllConfirm': 'Delete all drafts for {period}?',
+  'confirm.cancel': 'Cancel',
+  'nav.companies': 'Companies',
+  'nav.invoices': 'Invoices',
+  'nav.menu': 'Main menu',
+  'lang.switch': 'Svenska',
+  'session.signOut': 'Sign out',
+  'session.signIn': 'Sign in with Fortnox',
+  'session.loading': 'Loading…',
+  'session.intro': "Splits one company's costs onto other companies, in Fortnox.",
+  'signIn.sign_in_expired': 'The sign-in expired or was already used. Try again.',
+  'signIn.invalid_state': 'The sign-in could not be verified. Try again.',
+  'signIn.access_denied': 'Fortnox denied access.',
+  'signIn.exchange_failed': 'Fortnox did not accept the sign-in. Check the client ID and secret.',
+  'signIn.company_unavailable': 'Fortnox would not say which company it was. Check the permissions.',
+  'signIn.person_unavailable': 'Fortnox would not say who you are. Check the permissions.',
+  'signIn.person_not_allowed': 'You do not have access to splitta. Ask whoever runs splitta to add the email of your Fortnox user.',
+  'signIn.company_not_source': 'Sign in to the company whose costs are split.',
+  'signIn.session_failed': 'The sign-in could not be kept. Try again.',
+  'signIn.no_code': 'Fortnox sent no authorisation code.',
+  'signIn.failed': 'Signing in failed: {reason}',
+
+  'connect.store_failed': 'The company could not be saved. Try again.',
+  'connect.failed': 'Connecting failed: {reason}',
+
+  'error.load': 'Could not read: {message}',
+
+  'split.title': 'Split',
+  'split.from': 'From date',
+  'split.to': 'To date',
+  'split.costCenter': 'Cost centre',
+  'split.costCenters': 'Cost centres',
+  'split.allCostCenters': 'All',
+  'split.accountFrom': 'From account',
+  'split.accountTo': 'To account',
+  'split.fetch': 'Fetch',
+  'date.placeholder': 'YYYY-MM-DD',
+  'date.pick': 'Pick from the calendar',
+  'split.fetching': 'Reading vouchers from Fortnox… This can take a minute.',
+  'split.editShares': 'Set shares',
+  'split.noRows': 'No voucher rows from {from} to {to}.',
+  'split.account': 'Account',
+  'split.net': 'Net',
+  'split.vat': 'VAT 25%',
+  'split.gross': 'To invoice',
+
+  'invoices.title': 'Invoices',
+  'invoices.company': 'Company',
+  'invoices.net': 'Excl. VAT',
+  'invoices.total': 'Total',
+  'invoices.status': 'Status',
+  'invoices.yes': 'Yes',
+  'invoices.no': 'No',
+  'invoices.forget': 'Forget',
+  'invoices.forgetConfirm': 'Forget the invoices to {name} for {period}?',
+  'invoices.forgetConfirmMessage': 'Nothing changes in Fortnox: cancel the invoices there first. The same costs can then be invoiced again.',
+  'invoices.forgetRunConfirm': 'Forget the split for {period}?',
+  'invoices.forgetRunConfirmMessage': 'The drafts and invoices to {names} are removed here. Nothing changes in Fortnox: cancel uploaded invoices there first. The same costs can then be invoiced again.',
+  'split.intro': 'The voucher rows between two dates on the chosen cost centres and accounts. Tick the ones to divide and make drafts: one per company, divided by the shares. Nothing is written to Fortnox until a draft is uploaded.',
+  'split.noShares': 'No shares are set, so there is nothing to divide.',
+  'split.draft': 'Make drafts',
+  'split.drafting': 'Making drafts…',
+  'split.invoicedRow': 'In a draft or invoiced',
+  'split.handled': 'Handled',
+  'split.markHandled': 'Mark done',
+  'split.markHandledTitle': 'the row is not split, e.g. because the cost is dealt with some other way',
+  'split.openAgain': 'Unmark done',
+  'split.openAgainConfirm': 'Unmark these rows as done?',
+  'split.openAgainConfirmMessage': 'They can then be split again.',
+  'split.hideDone': 'Hide handled',
+  'split.hiddenDone': '{n} handled vouchers hidden.',
+  'invoices.intro': "Drafts and invoices, per run. A draft is in splitta only: open it to change the split and create the invoices, a customer invoice in the source company and a supplier invoice in the receiver, with the customer invoice's PDF attached. Nothing is booked or sent.",
+  'invoices.none': 'No drafts or invoices yet.',
+  'invoices.customerInvoice': 'Customer invoice',
+  'invoices.supplierInvoice': 'Supplier invoice',
+  'invoices.ocr': 'OCR',
+  'invoices.basis': 'Basis',
+  'invoices.period': 'Period',
+  'invoices.vouchers': 'Vouchers',
+  'invoices.run': 'Split',
+  'invoices.companies': 'Companies',
+  'invoices.splitIntro': 'Each voucher divided between the companies as invoiced. Marked parts were changed in the drafts; hover over one to see the original.',
+  'invoices.changed': 'Changed in the drafts, was {amount}',
+  'invoices.voucherCount': '{n} vouchers',
+  'invoices.noVouchers': 'The vouchers were not kept for invoices made before this version.',
+  'invoices.vouchersTotal': 'Total',
+  'invoices.part': 'Part',
+  'invoices.share': 'Share',
+  'invoices.made': 'Made',
+  'invoices.rows': 'Rows',
+  'invoices.inFortnox': 'In Fortnox',
+  'invoices.voucher': 'Voucher',
+  'invoices.number': 'No.',
+  'invoices.fortnoxState': 'State',
+  'invoices.attached': 'PDF attached',
+  'invoices.fetch': 'Fetch from Fortnox',
+  'invoices.fetching': 'Fetching…',
+  'invoices.checked': 'Last fetched {at}',
+  'invoices.state.unbooked': 'Unbooked',
+  'invoices.state.booked': 'Booked',
+  'invoices.state.paid': 'Paid',
+  'invoices.state.cancelled': 'Cancelled',
+  'invoices.status.draft': 'Draft in splitta',
+  'invoices.status.pending': 'Uploading, or stopped',
+  'invoices.status.done': 'Uploaded',
+  'invoices.status.failed': 'Upload stopped',
+  'invoices.status.uncertain': 'Uncertain: check in Fortnox',
+  'draft.share': 'Share {share}%',
+  'draft.delete': 'Delete draft',
+  'draft.deleteConfirm': 'Delete the draft for {name}?',
+  'draft.deleteConfirmMessage': 'The draft and its rows are deleted, and the voucher rows can be divided again. This cannot be undone.',
+  'draft.uploadAgain': 'Upload again',
+  'draft.working': 'Working…',
+  'draft.close': 'Close',
+  'draft.note.draft': 'Draft, not in Fortnox yet.',
+  'draft.note.pending': 'Uploading, or an upload stopped part way. Check in Fortnox whether the invoices were made.',
+  'draft.note.done': 'Uploaded: the invoices are drafts in Fortnox, neither booked nor sent. Changes are made in Fortnox.',
+  'draft.note.failed': 'Fortnox refused a step after the customer invoice was made. Upload again to go on from that step.',
+  'draft.note.uncertain': 'The upload stopped where Fortnox may have made the invoice all the same. Check in Fortnox: if it is there, cancel it there and then forget the upload here.',
+  'draft.base': "Voucher's amount",
+  'draft.vatEstimated': 'VAT 25% (estimated)',
+  'draft.addRow': '+ Row',
+  'draft.editHint': 'Click a row to change or delete it.',
+  'draft.save': 'Save',
+  'draft.deleteRow': 'Delete row',
+  'split.rows': 'Voucher rows',
+  'split.include': 'Include in the split',
+  'split.includeAll': 'Include all',
+  'split.includeVoucher': "Include the voucher's rows",
+  'split.date': 'Date',
+  'split.voucher': 'Voucher',
+  'split.text': 'Text',
+  'split.amount': 'Amount',
+
+  'shares.percent': 'Share %',
+  'shares.kept': 'The source company keeps',
+  'shares.save': 'Save',
+  'shares.saving': 'Saving…',
+  'shares.saved': 'Saved.',
+  'shares.overHundred': 'The shares add up to more than 100%.',
+  'shares.invalid': 'Give shares as numbers between 0 and 100, with at most two decimals.',
+
+  'settings.customer': 'Customer at {source}',
+  'settings.supplier': 'Supplier at the receiving company',
+  'settings.customerLabel': '{company} as a customer',
+  'settings.supplierLabel': 'The source company as a supplier at {company}',
+  'settings.notSet': 'Not chosen',
+  'settings.missing': '{number} (no longer in Fortnox)',
+  'settings.loading': 'Loading…',
+  'settings.customersFailed': 'The customers could not be loaded: {message}',
+  'companies.title': 'Companies',
+  'companies.intro': "The companies splitta reads and writes in, through each company's service account. Connect a company by signing in to Fortnox as an administrator and choosing it; connecting again replaces the authorisation. For each receiving company, set the share of the costs it takes, which customer it is in the source company's Fortnox, and which supplier the source company is in its Fortnox. The shares hold until changed, and the source company keeps the rest.",
+  'companies.connect': 'Connect company',
+  'companies.name': 'Name',
+  'companies.database': 'Database',
+  'companies.connected': 'Connected',
+  'companies.source': 'source',
+  'companies.none': 'No companies are connected yet.',
+  'companies.sourceMissing': 'The source company ({org}) is not connected. Connect it first.',
+  'companies.disconnected': 'Not connected',
+  'companies.disconnect': 'Disconnect',
+  'companies.disconnectConfirm': 'Disconnect {name}?',
+  'companies.disconnectConfirmMessage': 'Its Fortnox authorisation is revoked. Its share and its customer and supplier numbers are kept until it is connected again.',
+  'companies.disconnectFailed': 'The company could not be disconnected: {message}',
+  'companies.reconnect': 'Connect',
+  'companies.reconnectHint': 'Sign in to Fortnox and choose {name}.',
+}
+
+const messages: Record<Lang, Record<Key, string>> = { sv, en }
+
+// How numbers read in each language. Dates read the Swedish way (2026-09-30) in both.
+const locales: Record<Lang, string> = { sv: 'sv-SE', en: 'en-GB' }
+
+export type T = (key: Key, vars?: Record<string, string | number>) => string
+
+type I18n = {
+  lang: Lang
+  setLang: (lang: Lang) => void
+  t: T
+  // ore is an amount in öre, written in kronor.
+  money: (ore: number) => string
+  // share is in hundredths of a percent, written as a percent.
+  percent: (share: number) => string
+  // share as percent, always with one decimal: the split's columns.
+  ratio: (share: number) => string
+  dateTime: (iso: string) => string
+}
+
+const I18nContext = createContext<I18n | null>(null)
+
+const storageKey = 'splitta.lang'
+
+function storedLang(): Lang {
+  try {
+    return localStorage.getItem(storageKey) === 'en' ? 'en' : 'sv'
+  } catch {
+    return 'sv'
+  }
+}
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(storedLang)
+
+  const value = useMemo<I18n>(() => {
+    const locale = locales[lang]
+    return {
+      lang,
+      setLang: (next) => {
+        setLangState(next)
+        try {
+          localStorage.setItem(storageKey, next)
+        } catch {
+          // Not remembered; the choice still holds until the page is reloaded.
+        }
+      },
+      t: (key, vars) =>
+        messages[lang][key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? `{${name}}`)),
+      money: (ore) => (ore / 100).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      percent: (share) => (share / 100).toLocaleString(locale, { maximumFractionDigits: 2 }),
+      ratio: (share) => (share / 100).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+      dateTime: (iso) => new Date(iso).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' }),
+    }
+  }, [lang])
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
+}
+
+export function useI18n(): I18n {
+  const i18n = useContext(I18nContext)
+  if (!i18n) throw new Error('useI18n outside LanguageProvider')
+  return i18n
+}
